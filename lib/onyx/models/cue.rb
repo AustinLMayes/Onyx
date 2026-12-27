@@ -64,18 +64,21 @@ class Onyx::Cue
     end
 
     def macros
-        data = macro_data || ''
-        macro_data.split("\n")
+        Onyx::Macro.lines(macro_data)
+    end
+
+    def parsed_macros
+        Onyx::Macro.parse_all(macro_data)
     end
 
     def add_macro(macro)
         self.macro_data = '' if macro_data.nil?
         self.macro_data += "\n" unless macro_data.empty?
-        self.macro_data += macro
+        self.macro_data += macro.to_s
     end
 
     def remove_macro(macro)
-        self.macro_data = macro_data.split("\n").reject { |m| m == macro }.join("\n")
+        self.macro_data = macros.reject { |line| line == macro.to_s }.join("\n")
     end
 
     def clear_macros

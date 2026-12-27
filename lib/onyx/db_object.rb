@@ -27,10 +27,10 @@ module Onyx::DBObject
 
         def from_row(row)
             object = self.new
+            values = row.transform_keys { |key| key.to_s.underscore.downcase }
             @columns.each do |column|
-                val = row.find { |key, val| key.to_s.underscore.downcase == column[0].to_s }
-                next if val.nil?
-                object.send("#{column[0]}=", val[1])
+                next unless values.key?(column[0].to_s)
+                object.send("#{column[0]}=", values[column[0].to_s])
             end
             object
         end
