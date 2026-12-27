@@ -72,6 +72,7 @@ class LiveTest < Minitest::Test
             onyx.stub(:sleep, nil) { onyx.write(edit, dir: dir) { |path| saved = [JSON.parse(File.read(path)), File.read(Onyx::Live.undo_script(path)), pc.sent.dup] } }
         ensure
             @saved = saved
+            @files = Dir.children(dir)
         end
     end
 
@@ -140,7 +141,13 @@ class LiveTest < Minitest::Test
         pc = FakePC.new(data)
         assert_raises(RuntimeError) { write(pc, change) }
         assert_empty pc.sent
-        assert_nil @saved
+        assert_empty @files
+    end
+
+    def test_a_blank_line_between_macros_does_not_block_a_write
+        data["CueValuesV3"].find { |row| row.values_at("CueListId", "CueId") == [41, SEGMENT_CONFIG] }["MacroData"] = "TRIGGER IntList 53\n\nRELEASE IntList 73"
+        assert_equal ["TRIGGER IntList 53", "RELEASE IntList 73"], show.macros(prelim, SEGMENT_CONFIG)
+        assert_includes change.undo_lines, "Set-Macro 41 3 'TRIGGER IntList 53','RELEASE IntList 73'"
     end
 
     def test_waits_for_onyx_to_catch_up
