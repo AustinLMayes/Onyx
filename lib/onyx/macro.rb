@@ -31,7 +31,7 @@ class Onyx::Macro
     end
 
     def self.lines(data)
-        data.to_s.split("\n").map(&:strip)
+        data.to_s.split("\n").map(&:strip).reject(&:empty?)
     end
 
     def self.build(line)

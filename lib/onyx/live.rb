@@ -35,10 +35,11 @@ class Onyx::Live
     end
 
     def save_snapshot(edit, dir)
+        undo = Script.edit(edit.undo_lines)
         FileUtils.mkdir_p(dir)
         path = File.join(dir, "page#{edit.page}-#{Time.now.strftime("%Y-%m-%d-%H%M%S")}.json")
         File.write(path, JSON.pretty_generate(edit.snapshot))
-        File.write(self.class.undo_script(path), Script.edit(edit.undo_lines))
+        File.write(self.class.undo_script(path), undo)
         path
     end
 

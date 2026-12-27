@@ -6,7 +6,7 @@ class Onyx::Live::Edit
     def self.restore(show, snapshot)
         saved = show.saved(snapshot)
         page = snapshot["page"] || saved.pages.first
-        cues = snapshot["CueValuesV3"].map { |cue| [cue["CueListId"], cue["CueId"]] }.reject { |key| saved.macros(*key).empty? }
+        cues = snapshot["CueValuesV3"].map { |cue| [cue["CueListId"], cue["CueId"]] }.reject { |key| saved.macros(*key) == (show.cue?(*key) ? show.macros(*key) : []) }
         new(show, page, saved.rows(page), cues.to_h { |key| [key, saved.macros(*key)] })
     end
 
@@ -18,8 +18,8 @@ class Onyx::Live::Edit
         @macros = macros
         @exact = exact
         ids.each { |id| show.number(id) }
-        bad = macros.values.flatten.grep_v(/\A[\w %.-]+\z/)
-        raise "Unexpected macro: #{bad.first}" if bad.any?
+        raise "Pages and positions are numbers" unless [page, *rows.keys].all?(Integer)
+        check_lines(macros.values)
     end
 
     def ids
@@ -63,11 +63,17 @@ class Onyx::Live::Edit
 
     def undo_lines
         before = @show.rows(page)
+        check_lines(macros.keys.map { |key| @show.macros(*key) })
         last = [COLUMNS, *before.keys, *rows.keys].max
         (1..last).map { |x| remove_line(x) } + before.sort.map { |x, id| add_line(x, id) } + macros.keys.map { |key| macro_line(key, @show.macros(*key)) }
     end
 
     private
+
+    def check_lines(lines)
+        bad = lines.flatten.grep_v(/\A[\w %.-]+\z/)
+        raise "Unexpected macro: #{bad.first}" if bad.any?
+    end
 
     def matches?(live, key, lines)
         return live.macros(*key).sort == lines.sort if @exact

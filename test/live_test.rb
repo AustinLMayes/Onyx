@@ -8,14 +8,17 @@ class LiveTest < Minitest::Test
     class FakePC
         attr_reader :sent
 
-        def initialize(data, ignore: nil)
+        def initialize(data, ignore: nil, late: 0)
+            @late = late
             @data = Marshal.load(Marshal.dump(data))
             @ignore = ignore
             @sent = []
         end
 
         def run(script)
-            return JSON.generate(@data) if script == Onyx::Live::Script.read_show
+            return read if script == Onyx::Live::Script.read_show
+            @before = JSON.generate(@data)
+            @stale = @late
             lines = script.lines.map(&:chomp).grep(/\A(Remove-Button|Add-Button|Set-Macro) \d/)
             @sent << lines
             lines.each { |line| edit(line) unless @ignore&.match?(line) }
@@ -23,6 +26,12 @@ class LiveTest < Minitest::Test
         end
 
         private
+
+        def read
+            return JSON.generate(@data) unless @stale.to_i.positive?
+            @stale -= 1
+            @before
+        end
 
         def edit(line)
             case line
@@ -109,6 +118,50 @@ class LiveTest < Minitest::Test
         assert_equal [show.rows(6), show.macros(prelim, SEGMENT_CONFIG)], [after.rows(6), after.macros(prelim, SEGMENT_CONFIG)]
     end
 
+    def test_restore_empties_a_cue_that_had_no_macros
+        color = show.cues(prelim).find { |cue| cue.macros.empty? }.cue_id
+        pc = FakePC.new(data)
+        write(pc, Onyx::Live::Edit.new(show, 6, show.rows(6), { [prelim, color] => ["TIMECODE Reset"] }))
+        live = Onyx::Live.new(pc).show
+        assert_equal ["TIMECODE Reset"], live.macros(prelim, color)
+        write(pc, Onyx::Live::Edit.restore(live, @saved.first))
+        assert_empty Onyx::Live.new(pc).show.macros(prelim, color)
+    end
+
+    def test_a_restore_leaves_an_unchanged_odd_macro_alone
+        data["CueValuesV3"].find { |row| row.values_at("CueListId", "CueId") == [prelim, 100] }["MacroData"] = "MIDI IL 5 GO 'x' [1->2]"
+        odd = Onyx::Live::Show.new(data)
+        assert_predicate Onyx::Live::Edit.restore(odd, odd.snapshot([], 6)), :empty?
+    end
+
+    def test_sends_nothing_when_the_undo_would_not_be_safe
+        data["CueValuesV3"].find { |row| row.values_at("CueListId", "CueId") == [prelim, SEGMENT_CONFIG] }["MacroData"] = "x'; Stop-Computer; '"
+        @show = nil
+        pc = FakePC.new(data)
+        assert_raises(RuntimeError) { write(pc, change) }
+        assert_empty pc.sent
+        assert_nil @saved
+    end
+
+    def test_waits_for_onyx_to_catch_up
+        pc = FakePC.new(data, late: 2)
+        write(pc, change)
+        assert_equal 3, pc.sent.size
+    end
+
+    def test_undo_clears_a_button_past_the_usual_columns
+        edit = Onyx::Live::Edit.new(show, 6, show.rows(6).merge(25 => prelim), {})
+        assert_includes edit.undo_lines, "Remove-Button 6 25"
+    end
+
+    def test_a_snapshot_is_one_page
+        data["MatrixV2"] << { "MatrixPage" => 9, "MatrixPosX" => 1, "MatrixPosY" => -1, "MatrixCueListId" => prelim }
+        both = Onyx::Live::Show.new(data)
+        snapshot = both.snapshot([], 9)
+        assert_equal [9], snapshot["MatrixV2"].map { |row| row["MatrixPage"] }
+        assert_equal [9, { 1 => prelim }], Onyx::Live::Edit.restore(both, snapshot).then { |edit| [edit.page, edit.rows] }
+    end
+
     def test_the_undo_script_restores_without_the_gem
         pc = FakePC.new(data)
         write(pc, change)
@@ -129,6 +182,9 @@ class LiveTest < Minitest::Test
         ["TRIGGER IntList 5'; Stop-Process", "a\"b", "x<y/>"].each do |line|
             assert_raises(RuntimeError) { Onyx::Live::Edit.new(show, 6, show.rows(6), { [prelim, SEGMENT_CONFIG] => [line] }) }
         end
+        page = "6 1; Start-Process calc #"
+        assert_raises(RuntimeError) { Onyx::Live::Edit.restore(show, data.merge("page" => page)) }
+        assert_raises(RuntimeError) { Onyx::Live::Edit.new(show, 6, { page => prelim }, {}) }
     end
 
     def test_refuses_another_shows_snapshot
