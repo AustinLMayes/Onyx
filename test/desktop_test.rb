@@ -22,7 +22,7 @@ class DesktopTest < Minitest::Test
         @dir = Dir.mktmpdir(nil, ROOT)
         @before = JSON.parse(fixture("page6-2026-12-27-by-hand.json"))
         save(@before)
-        File.write("#{@dir}/releases.ps1", desktop.files["Page 6 Files/releases.ps1"].sub(/\A.*(?=^# A cue's macro is text)/m, fixture("fake-pc.ps1")))
+        File.write("#{@dir}/releases.ps1", desktop.files["Page 6 Files/releases.ps1"].sub(/\A.*(?=^\$Release = )/m, fixture("fake-pc.ps1")))
     end
 
     def desktop

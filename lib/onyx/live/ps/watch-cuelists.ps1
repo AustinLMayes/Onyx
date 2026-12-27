@@ -7,7 +7,7 @@ function Read-Active {
   $active
 }
 
-# Writing doesn't fail after the runner hangs up, so this would poll forever. The shell's parent is what goes away
+# GOTCHA: writes don't fail after SSH hangs up, so this polled forever and left orphans. Watch the parent instead
 $caller = Get-ParentId (Get-ParentId $PID)
 $last = @{}
 while (Get-Process -Id $caller -ErrorAction SilentlyContinue) {

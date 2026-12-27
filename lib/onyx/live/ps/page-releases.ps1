@@ -1,13 +1,12 @@
 function Test-Onyx { [bool](Get-Process Onyx -ErrorAction SilentlyContinue) }
 
-# A cue's macro is text, one command per line. RELEASE IntList 73 releases the cuelist with ID 73.
+# Macros are plain text, one command per line
 $Release = '^RELEASE IntList \d+$'
 function Get-Lines($data) { "$data" -split "`n" | % { $_.Trim() } | ? { $_ } }
 
-# Same lines in any order
 function Test-Same($a, $b) { (($a | Sort-Object) -join "`n") -ceq (($b | Sort-Object) -join "`n") }
 
-# The page's slots in order, each with the macro in its SEGMENT CONFIG cue. Works on a snapshot too
+# Works on a snapshot too, the undo needs that
 function Get-Page($show, $page, $cue, $last) {
   $lists = @{}
   $cues = @{}
@@ -35,11 +34,11 @@ function Read-Page($page, $cue, $last) {
   Get-Page (Read-Show) $page $cue $last
 }
 
-# Layout is which cuelist is in which slot. State is that plus every macro, to tell if anything changed between two reads.
+# State is the layout plus every macro, so we can tell if someone touched the page mid-run
 function Get-Layout($now) { @($now.slots | % { "x$($_.x) $($_.id)" }) -join ', ' }
 function Get-State($now) { $now.slots | Select-Object x, id, row, macro | ConvertTo-Json -Depth 4 -Compress }
 
-# The fix: each slot releases the one before it. A cuelist used in two slots has one macro, so it gets both releases.
+# A cuelist in two slots only has one macro, so it gets both releases
 function Get-FixedReleases($now) {
   $releases = @{}
   $before = $null
@@ -51,7 +50,7 @@ function Get-FixedReleases($now) {
   $releases
 }
 
-# The undo: the releases from the newest snapshot. Refuses if the slots or the show aren't the ones it was taken of.
+# Refuses if the page changed since the snapshot - putting back the wrong releases is worse than doing nothing
 function Get-SavedReleases($now, $cue, $last, $dir) {
   $file = Get-ChildItem $dir -Filter "page$($now.page)-*.json" | Sort-Object Name | Select-Object -Last 1
   if (!$file) { throw 'There is nothing to undo' }
@@ -65,8 +64,7 @@ function Get-SavedReleases($now, $cue, $last, $dir) {
   $releases
 }
 
-# The full macro to write for each slot: everything that isn't a release stays, then the new releases. x1 is never written.
-# Safety check: refuses any macro with characters that could break the command sent to Onyx.
+# Everything that isn't a release stays. Odd characters are refused since the macro goes straight into XML
 function Get-Macros($now, $releases) {
   $wanted = @{}
   foreach ($slot in $now.slots) {
@@ -79,7 +77,6 @@ function Get-Macros($now, $releases) {
   $wanted
 }
 
-# The cuelists a macro releases, by name
 function Get-Names($now, $lines) {
   $names = foreach ($line in @($lines) -cmatch $Release) {
     $id = [int]($line -split ' ')[-1]
@@ -110,7 +107,7 @@ function Get-Changes($now, $wanted) {
   }
 }
 
-# Safety check: saves the page as it was, for the undo, and reads the file back before anything is written to Onyx.
+# Reads the snapshot back before writing anything, an undo that doesn't load is no undo
 function Save-Snapshot($now, $dir, $prefix) {
   $show = $now.show
   $buttons = @($show.MatrixV2 | ? { $_.MatrixPage -eq $now.page })
@@ -134,7 +131,6 @@ function Send-Macros($changes, $wanted) {
   catch { "Onyx refused a change: $($_.Exception.Message)" }
 }
 
-# Safety check: every slot that doesn't match what was sent. Empty means it all took.
 function Get-Failures($after, $now, $wanted) {
   if ((Get-Layout $after) -ne (Get-Layout $now)) { 'The slots changed while this was writing' }
   foreach ($slot in $after.slots) {
@@ -144,7 +140,7 @@ function Get-Failures($after, $now, $wanted) {
   }
 }
 
-# Safety check: read back what Onyx has now. It can take a moment to show up, so try 5 times, a second apart
+# Onyx takes a moment to show the change, so try 5 times a second apart
 function Read-Failures($now, $wanted, $cue, $last) {
   for ($try = 1; $try -le 5; $try++) {
     if ($try -gt 1) { Start-Sleep -Seconds 1 }
@@ -155,7 +151,6 @@ function Read-Failures($now, $wanted, $cue, $last) {
   $failures
 }
 
-# The whole run, in the order at the top of this file
 function Update-Releases($page, $cue, $last, $dir, $undo) {
   $now = Read-Page $page $cue $last
   Write-Host "$($now.show.show), page $page"
@@ -167,7 +162,7 @@ function Update-Releases($page, $cue, $last, $dir, $undo) {
   if (!$changes) { Write-Host 'Nothing to change' -ForegroundColor Green; return }
   if ((Read-Host 'Apply? Y/N') -notmatch '^\s*y(es)?\s*$') { Write-Host 'Nothing was changed'; return }
 
-  # Safety check: someone may have edited the page while this sat at the question
+  # Someone may have edited the page while this sat at the question
   $latest = Read-Page $page $cue $last
   if ((Get-State $latest) -cne (Get-State $now)) { throw "Page $page changed while this waited. Run it again" }
   Save-Snapshot $latest $dir $(if ($undo) { 'before-undo-page' } else { 'page' })

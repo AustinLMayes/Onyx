@@ -1,14 +1,10 @@
-# How this talks to Onyx. Onyx has no public API for editing a show, but its own windows talk to each other over COM,
-# Windows' way for one program to call another. Windows finds COM objects by ID (the GUIDs below), not by name:
-# one for the class (which object) and one for the interface (what it can be asked to do).
-#
-# These IDs came from reverse engineering Onyx 4.32, Obsidian doesn't document them. An Onyx update may change them.
-# If this stops working after one, start with the church-onyx-lighting skill, "Editing the page while Onyx runs".
+# There's no API for editing a show, so we go through the same COM calls Onyx's own windows use
+# The GUIDs are reverse engineered from 4.32. An update could change them, see church-onyx-lighting if this breaks after one
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
-// Onyx's own interface, so the GUID is Onyx's too. CueListRefresh takes the MacroDataChange update its cue editor sends
+// What the cue editor calls when you change a macro
 [ComImport, Guid("10905774-72A5-4105-8FC4-B936D272A6F1"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
 public interface IUICueListEvent {
   [DispId(1)]
@@ -16,12 +12,12 @@ public interface IUICueListEvent {
 }
 
 public static class OnyxCue {
-  // Windows' call for getting a COM object. LocalServer (4) means attach to the one in Onyx's running process, not load one in here
+  // LocalServer attaches to the running Onyx instead of spinning up a second one
   [DllImport("ole32.dll")]
   static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint context, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object instance);
   const uint LocalServer = 4;
 
-  // Sends a cue's new macro to Onyx's cue update class. The cue editor labels its own updates with this reason and source
+  // Copied from what the cue editor sends, we haven't tried anything else
   public static void Update(string xml) {
     Guid clsid = new Guid("89FACBBE-1644-4298-8EB2-8CEF2BEA0019");
     Guid iid = typeof(IUICueListEvent).GUID;
@@ -34,8 +30,8 @@ public static class OnyxCue {
 }
 '@
 
-# Replaces a cue's whole macro, so $lines has to include the lines that aren't changing.
-# Onyx gives no error for a command it doesn't understand, so read the show back after.
+# Replaces the whole macro, so pass every line, not just the changed ones
+# GOTCHA: Onyx doesn't error on a bad command, so always read the show back after
 function Set-Macro($id, $row, $lines) {
   $macro = $lines -join "`n"
   $update = "<Update Command = `"MacroDataChange`" CueListId = `"$id`" Cuerow = `"$row`" Cuevalue = `"$macro`"/>"

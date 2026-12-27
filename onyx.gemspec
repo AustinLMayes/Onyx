@@ -1,6 +1,6 @@
 Gem::Specification.new do |s|
     s.name        = "onyx"
-    s.version     = "1.3"
+    s.version     = "1.4"
     s.platform    = Gem::Platform::RUBY
     s.authors     = ["Austin Mayes"]
     s.summary     = "API for working with Onyx showfiles and the live show"

@@ -12,10 +12,9 @@ function Read-Rows($db, $sql) {
   $reader.Close()
 }
 
-# Reads the open show from the database Onyx keeps it in. SELECTs only, and NOLOCK so it never holds Onyx up.
-# MatrixV2 is the buttons on each page, CueListsV3 the cuelists, CueValuesV3 the cues and their macros.
+# SELECTs only, with NOLOCK so we never hold Onyx up mid-show
 function Read-Show {
-  # The database's pipe gets a new name each time it starts, so take it from the running process
+  # The pipe gets a new name every time LocalDB starts, so pull it off the running process
   $server = Get-CimInstance Win32_Process -Filter "Name='sqlservr.exe'" | ? { $_.CommandLine -match 'ObsidianCS_Onyx' } | Select-Object -First 1
   if ($server.CommandLine -notmatch '-s(LOCALDB#\w+)') { throw "Can't find the show's database, is Onyx running?" }
   $db = New-Object System.Data.SqlClient.SqlConnection "Server=np:\\.\pipe\$($Matches[1])\tsql\query;Database=ShowData;Integrated Security=true;ApplicationIntent=ReadOnly;Connect Timeout=10"
