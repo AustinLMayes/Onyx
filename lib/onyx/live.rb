@@ -59,6 +59,7 @@ class Onyx::Live
 end
 
 require_relative "live/cuelist"
+require_relative "live/desktop"
 require_relative "live/edit"
 require_relative "live/manager"
 require_relative "live/script"

@@ -16,4 +16,5 @@ onyx.write(page, dir: "snapshots")
 - **Getting to the lighting PC is up to you.** `runner` has one method, `run(powershell)`, which returns what the script printed. Given a block it yields each line as it comes.
 - `Onyx::Live::Manager.new(io)` asks Onyx Manager on an open connection to its Telnet port. It only sends commands that read.
 - `write` saves a snapshot first, checks each step took, and raises `Onyx::Live::Mismatch` if one didn't. `Onyx::Live::Edit.restore(show, snapshot)` puts it back.
+- `Onyx::Live::Desktop.new(page:, cue:, last:).save(dir)` writes a release fix that runs on the lighting PC by itself: two launchers to double-click, fix and undo, and the script they run. `cue` is the cue that holds the releases and `last` is the position on the page to leave alone.
 - `Onyx::Macro` reads and builds cue macro lines.

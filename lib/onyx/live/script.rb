@@ -4,7 +4,7 @@ module Onyx::Live::Script
     DIR = File.join(__dir__, "ps")
 
     def read_show
-        build("read-show")
+        build("show-data", "read-show")
     end
 
     def read_cuelists
@@ -17,6 +17,13 @@ module Onyx::Live::Script
 
     def edit(lines)
         build("edit", lines: lines)
+    end
+
+    def page_releases(page:, cue:, last:)
+        build("show-data", "edit", "page-releases", lines: [<<~PS])
+            try { Update-Releases #{page} #{cue} #{last} $PSScriptRoot ($args -contains 'undo') }
+            catch { Write-Host "$($_.Exception.Message). Nothing was changed" -ForegroundColor Red; exit 1 }
+        PS
     end
 
     private
