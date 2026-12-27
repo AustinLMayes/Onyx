@@ -1,1 +1,1 @@
-ConvertTo-Json -Compress -InputObject @(Cuelists)
+ConvertTo-Json -Compress -InputObject @(Read-Cuelists)

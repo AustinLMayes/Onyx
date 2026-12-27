@@ -1,15 +1,24 @@
-function Say($s) { [Console]::Out.WriteLine($s) }
-function Parent($id) { (Get-CimInstance Win32_Process -Filter "ProcessId=$id").ParentProcessId }
+function Say($line) { [Console]::Out.WriteLine($line) }
+function Get-ParentId($id) { (Get-CimInstance Win32_Process -Filter "ProcessId=$id").ParentProcessId }
+
+function Read-Active {
+  $active = @{}
+  Read-Cuelists | ? { $_.active } | % { $active["$($_.number) $($_.name)"] = "cue '$($_.current)' lvl $($_.level)" }
+  $active
+}
+
 # Writing doesn't fail after the runner hangs up, so this would poll forever. The shell's parent is what goes away
-$caller = Parent (Parent $PID)
+$caller = Get-ParentId (Get-ParentId $PID)
 $last = @{}
 while (Get-Process -Id $caller -ErrorAction SilentlyContinue) {
-  $now = @{}
-  foreach ($q in @(Cuelists)) { if ($q.active) { $now["$($q.number) $($q.name)"] = "cue '$($q.current)' lvl $($q.level)" } }
+  $now = Read-Active
+  $time = Get-Date -Format 'HH:mm:ss.f'
   Say ''
-  $t = (Get-Date).ToString('HH:mm:ss.f')
-  foreach ($k in $now.Keys) { if (!$last.ContainsKey($k)) { Say "$t ON   $k | $($now[$k])" } elseif ($last[$k] -ne $now[$k]) { Say "$t CHG  $k | $($now[$k])" } }
-  foreach ($k in $last.Keys) { if (!$now.ContainsKey($k)) { Say "$t OFF  $k" } }
+  foreach ($name in $now.Keys) {
+    if (!$last.ContainsKey($name)) { Say "$time ON   $name | $($now[$name])"; continue }
+    if ($last[$name] -ne $now[$name]) { Say "$time CHG  $name | $($now[$name])" }
+  }
+  $last.Keys | ? { !$now.ContainsKey($_) } | % { Say "$time OFF  $_" }
   $last = $now
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds 250

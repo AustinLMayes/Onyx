@@ -3,7 +3,7 @@
 #
 # What a run does:
 #   1. Reads the open show from Onyx's database (LocalDB). It only ever reads there
-#   2. Works out what each slot should release: the slot before it
+#   2. Works out what each slot should release: the slot before it. x1 releases more than that, so it's left alone
 #   3. Shows every slot before and after, and asks Y/N. Anything but Y changes nothing
 #   4. Reads the page again and stops if it changed while waiting for the answer
 #   5. Saves a snapshot of the page next to this script

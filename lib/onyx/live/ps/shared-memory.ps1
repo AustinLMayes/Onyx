@@ -1,24 +1,35 @@
-$ProgressPreference='SilentlyContinue'
-$ErrorActionPreference='Stop'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Core
-$R = [System.IO.MemoryMappedFiles.MemoryMappedFileRights]::Read
-$A = [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read
-function Block($name, $size) {
-  $m = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($name, $R)
-  $v = $m.CreateViewAccessor(0, $size, $A)
-  $b = New-Object byte[] $size; [void]$v.ReadArray(0, $b, 0, $size); $v.Dispose(); $m.Dispose(); ,$b
+
+function Read-Block($name, $size) {
+  $file = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($name, 'Read')
+  $view = $file.CreateViewAccessor(0, $size, 'Read')
+  $bytes = New-Object byte[] $size
+  [void]$view.ReadArray(0, $bytes, 0, $size)
+  $view.Dispose()
+  $file.Dispose()
+  ,$bytes
 }
-function Str($b, $o) { $n = [Math]::Min($b[$o], 40); [Text.Encoding]::GetEncoding(28591).GetString($b, $o+1, $n) }
-function Cuelists {
-  $idx = Block 'Global\Onyx.QLSharedIndexes.sharemem' 4004
-  $count = [Math]::Min([BitConverter]::ToInt32($idx, 0), 1000)
+
+function Get-Text($bytes, $at) {
+  $size = [Math]::Min($bytes[$at], 40)
+  [Text.Encoding]::GetEncoding(28591).GetString($bytes, $at + 1, $size)
+}
+
+function Read-Cuelists {
+  $index = Read-Block 'Global\Onyx.QLSharedIndexes.sharemem' 4004
+  $count = [Math]::Min([BitConverter]::ToInt32($index, 0), 1000)
   for ($i = 0; $i -lt $count; $i++) {
-    $id = [Math]::Abs([BitConverter]::ToInt32($idx, 4+4*$i)) - 1
-    try { $b = Block "Global\Onyx.QL$id" 200 } catch { continue }
+    $id = [Math]::Abs([BitConverter]::ToInt32($index, 4 + 4 * $i)) - 1
+    try { $b = Read-Block "Global\Onyx.QL$id" 200 } catch { continue }
     [pscustomobject][ordered]@{
-      id = $id; number = [BitConverter]::ToInt32($b, 48); name = Str $b 1; active = $b[0] -ne 0
-      cues = [BitConverter]::ToInt32($b, 44); current = Str $b 109; next = Str $b 156; level = [int]$b[197]
+      id = $id
+      number = [BitConverter]::ToInt32($b, 48)
+      name = Get-Text $b 1
+      active = $b[0] -ne 0
+      cues = [BitConverter]::ToInt32($b, 44)
+      current = Get-Text $b 109
+      next = Get-Text $b 156
+      level = [int]$b[197]
     }
   }
 }

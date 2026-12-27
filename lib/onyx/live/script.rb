@@ -4,23 +4,23 @@ module Onyx::Live::Script
     DIR = File.join(__dir__, "ps")
 
     def read_show
-        build("show-data", "read-show")
+        build("setup", "show-data", "read-show")
     end
 
     def read_cuelists
-        build("shared-memory", "read-cuelists")
+        build("setup", "shared-memory", "read-cuelists")
     end
 
     def watch_cuelists
-        build("shared-memory", "watch-cuelists")
+        build("setup", "shared-memory", "watch-cuelists")
     end
 
     def edit(lines)
-        build("edit", lines: lines)
+        build("setup", "set-macro", "buttons", lines: lines)
     end
 
     def page_releases(page:, cue:, last:)
-        build("page-releases-header", "show-data", "edit", "page-releases", lines: [<<~PS])
+        build("page-releases-header", "setup", "show-data", "set-macro", "page-releases", lines: [<<~PS])
             # #{page} is the playback page.
             # #{cue} is cue #{cue / 10000.0}, SEGMENT CONFIG, the cue in each slot that holds its releases. Onyx stores cue numbers x10000.
             # #{last} is the slot to skip. It's POWER DOWN, which sits in the corner and isn't part of the running order.

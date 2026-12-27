@@ -22,7 +22,7 @@ class DesktopTest < Minitest::Test
         @dir = Dir.mktmpdir(nil, ROOT)
         @before = JSON.parse(fixture("page6-2026-12-27-by-hand.json"))
         save(@before)
-        File.write("#{@dir}/releases.ps1", desktop.files["Page 6 Files/releases.ps1"].sub(/\A.*(?=^function Get-Lines)/m, fixture("fake-pc.ps1")))
+        File.write("#{@dir}/releases.ps1", desktop.files["Page 6 Files/releases.ps1"].sub(/\A.*(?=^# A cue's macro is text)/m, fixture("fake-pc.ps1")))
     end
 
     def desktop
@@ -77,12 +77,12 @@ class DesktopTest < Minitest::Test
     def test_a_yes_fixes_every_slot_and_undo_puts_it_back
         out, ok = run_tool("y")
         assert ok, out
-        assert_match(/Done\. Every slot was read back and matches\nNow save the show in Onyx/, out)
+        assert_match(/Done, every slot matches\nSave the show in Onyx/, out)
         assert_equal FIXED, releases(live).slice(*FIXED.keys)
         assert_equal 7, out.scan("SENT").size
         was = Onyx::Live::Show.new(@before)
         was.rows(6).each_value { |id| assert_equal was.macros(id, 200).grep_v(/RELEASE/), live.macros(id, 200).grep_v(/RELEASE/) if was.cue?(id, 200) }
-        assert_match(/No changes, every slot already releases/, run_tool("y").first)
+        assert_match(/Nothing to change/, run_tool("y").first)
 
         saved = JSON.parse(File.read("#{@dir}/#{snapshots.first}"))
         restore = Onyx::Live::Edit.restore(live, saved)
@@ -93,7 +93,7 @@ class DesktopTest < Minitest::Test
         out, ok = run_tool("y", "undo")
         assert ok, out
         assert_equal releases(was), releases(live)
-        assert_match(/No changes, every release already matches the snapshot/, run_tool("y", "undo").first)
+        assert_match(/Nothing to change/, run_tool("y", "undo").first)
     end
 
     def test_undo_leaves_a_speed_picked_since_alone
@@ -111,13 +111,29 @@ class DesktopTest < Minitest::Test
         fixed = live.data
         moved = Marshal.load(Marshal.dump(fixed))
         moved["MatrixV2"].reject! { |row| row.values_at("MatrixPage", "MatrixPosX") == [6, 5] }
-        { moved => /slots on page 6 have changed since/, fixed.merge("show" => "Easter") => /The newest snapshot is of GPC V3, the open show is Easter/ }.each do |data, message|
+        { moved => /slots changed since the snapshot/, fixed.merge("show" => "Easter") => /The snapshot is of GPC V3, not Easter/ }.each do |data, message|
             save(data)
             out, ok = run_tool("y", "undo")
             refute ok
             assert_match message, out
             refute_match(/SENT/, out)
         end
+    end
+
+    def test_leaves_the_first_slot_alone
+        prex = @before["CueValuesV3"].find { |cue| cue.values_at("CueListId", "CueId") == [68, 200] }
+        prex["MacroData"] += "\nRELEASE IntList 41\nRELEASE IntList 72"
+        was = prex["MacroData"].lines(chomp: true)
+        save(@before)
+        out, ok = run_tool("y")
+        assert ok, out
+        assert_match(/x1   122 COLOR - PreX Brand\n +left alone\nx2 /, out)
+        refute_match(/SENT 68 /, out)
+        assert_equal was, live.macros(68, 200)
+        assert_equal FIXED, releases(live).slice(*FIXED.keys)
+        assert_equal ["73"], releases(live)[227]
+        run_tool("y", "undo")
+        assert_equal was, live.macros(68, 200)
     end
 
     def test_says_which_slot_did_not_take
@@ -132,13 +148,13 @@ class DesktopTest < Minitest::Test
         save(@before)
         out, ok = run_tool("y", lost_on_read: 2)
         refute ok
-        assert_match(/FAILED.*\n  Couldn't read page 6 back: Onyx isn't running/, out)
+        assert_match(/FAILED.*\n  Couldn't read the page back: Onyx isn't running/, out)
     end
 
     def test_sends_nothing_when_the_page_changed_while_it_waited
         out, ok = run_tool("y", edited_on_read: 2)
         refute ok
-        assert_match(/Page 6 changed while this was waiting, so run it again\. Nothing was changed/, out)
+        assert_match(/Page 6 changed while this waited\. Run it again\. Nothing was changed/, out)
         refute_match(/SENT/, out)
         assert_empty snapshots
     end
@@ -148,7 +164,7 @@ class DesktopTest < Minitest::Test
         refute ok
         assert_match(/Onyx isn't running/, out)
         save(@before.merge("MatrixV2" => @before["MatrixV2"].reject { |row| row["MatrixPage"] == 6 }))
-        assert_match(/Page 6 is missing from GPC V3/, run_tool("y").first)
+        assert_match(/Page 6 of GPC V3 is missing/, run_tool("y").first)
         assert_empty snapshots
     end
 
