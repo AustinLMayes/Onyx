@@ -176,16 +176,39 @@ class DesktopTest < Minitest::Test
         refute_match(/SENT/, out)
     end
 
-    def test_the_real_script_parses
+    def test_the_real_scripts_parse
         desktop.save(@dir)
-        out, = powershell("-Command", "$e = $null; [void][Management.Automation.Language.Parser]::ParseFile('#{@dir}/Page 6 Files/releases.ps1', [ref]$null, [ref]$e); \"errors: $($e.Count) $e\"")
-        assert_match(/errors: 0/, out)
+        File.write("#{@dir}/shortcuts.ps1", desktop.shortcuts)
+        ["Page 6 Files/releases.ps1", "shortcuts.ps1"].each do |script|
+            out, = powershell("-Command", "$e = $null; [void][Management.Automation.Language.Parser]::ParseFile('#{@dir}/#{script}', [ref]$null, [ref]$e); \"errors: $($e.Count) $e\"")
+            assert_match(/errors: 0/, out)
+        end
     end
 
-    def test_saves_two_launchers_and_the_script
-        assert_equal ["Fix Page 6 Releases.cmd", "Undo Page 6 Fix.cmd", "Page 6 Files/releases.ps1"], desktop.save(@dir).map { |path| path.delete_prefix("#{@dir}/") }
+    def test_saves_two_launchers_the_script_and_icons
+        assert_equal ["Fix Page 6 Releases.cmd", "Undo Page 6 Fix.cmd", "Page 6 Files/releases.ps1", "Page 6 Files/fix.ico", "Page 6 Files/undo.ico"], desktop.save(@dir).map { |path| path.delete_prefix("#{@dir}/") }
         assert_match(/-File "%~dp0Page 6 Files\\releases\.ps1"\r\npause\r\n\z/, File.binread("#{@dir}/Fix Page 6 Releases.cmd"))
         assert_match(/releases\.ps1" undo\r\npause\r\n\z/, File.binread("#{@dir}/Undo Page 6 Fix.cmd"))
-        assert desktop.files.values.all?(&:ascii_only?)
+        assert desktop.files.reject { |name, _| name.end_with?(".ico") }.values.all?(&:ascii_only?)
+    end
+
+    def test_shortcuts_name_what_was_saved
+        lines = desktop.shortcuts.lines(chomp: true).grep(/\ASet-Shortcut/)
+        assert_equal ["Set-Shortcut 'Fix Page 6 Releases' 'Page 6 Files\\fix.ico' 'F'", "Set-Shortcut 'Undo Page 6 Fix' 'Page 6 Files\\undo.ico' 'U'"], lines
+        lines.each do |line|
+            name, icon = line.scan(/'(.*?)'/).flatten
+            assert_includes desktop.files, "#{name}.cmd"
+            assert_includes desktop.files, icon.tr("\\", "/")
+        end
+    end
+
+    def test_icons_hold_every_size
+        fix, undo = desktop.files.values_at("Page 6 Files/fix.ico", "Page 6 Files/undo.ico")
+        refute_equal fix, undo
+        count = fix.unpack("v3").last
+        entries = Array.new(count) { |i| fix[6 + 16 * i, 16].unpack("C4v2V2") }
+        assert_equal [16, 24, 32, 48, 64, 128, 0], entries.map(&:first)
+        assert_equal fix.bytesize, entries.sum { |entry| entry[6] } + 6 + 16 * count
+        entries.each { |entry| assert_equal [40, entry[0].nonzero? || 256], fix[entry[7], 8].unpack("V2") }
     end
 end

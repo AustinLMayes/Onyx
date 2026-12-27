@@ -61,6 +61,7 @@ end
 require_relative "live/cuelist"
 require_relative "live/desktop"
 require_relative "live/edit"
+require_relative "live/icon"
 require_relative "live/manager"
 require_relative "live/script"
 require_relative "live/show"
