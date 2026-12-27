@@ -2,7 +2,11 @@ $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 function Test-Onyx { [bool](Get-Process Onyx -ErrorAction SilentlyContinue) }
+
+# Reads the open show from the database Onyx keeps it in. SELECTs only, and NOLOCK so it never holds Onyx up.
+# MatrixV2 is the buttons on each page, CueListsV3 the cuelists, CueValuesV3 the cues and their macros.
 function Read-Show {
+  # The database's pipe gets a new name each time it starts, so take it from the running process
   $p = (Get-CimInstance Win32_Process -Filter "Name='sqlservr.exe'" | ? { $_.CommandLine -match 'ObsidianCS_Onyx' } | Select -First 1).CommandLine
   if ($p -notmatch '-s(LOCALDB#\w+)') { throw 'LocalDB instance not found, is Onyx running?' }
   $c = New-Object System.Data.SqlClient.SqlConnection "Server=np:\\.\pipe\$($Matches[1])\tsql\query;Database=ShowData;Integrated Security=true;ApplicationIntent=ReadOnly;Connect Timeout=10"

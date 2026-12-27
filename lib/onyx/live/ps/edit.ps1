@@ -1,4 +1,18 @@
 $ProgressPreference='SilentlyContinue'
+
+# How this talks to Onyx. Onyx has no public API for editing a show, but its own windows talk to each other over COM,
+# Windows' way for one program to call another. Windows finds COM objects by ID (the GUIDs below), not by name.
+# There are two pairs, each a class (which object) and an interface (what it can be asked to do):
+#
+#   B7A0CA2D... CommandFilter, through ACA85FA2... IExternalCommand
+#     Takes the CUELIST commands the console's DELETE and COPY buttons send. Remove-Button and Add-Button use it
+#   89FACBBE... the cue update class, through 10905774... IUICueListEvent
+#     Its CueListRefresh takes the MacroDataChange update Onyx's cue editor sends. Set-Macro uses it
+#
+# These IDs came from reverse engineering Onyx 4.32, Obsidian doesn't document them. An Onyx update may change them.
+# If this stops working after one, start with the church-onyx-lighting skill, "Editing the page while Onyx runs".
+#
+# LocalServer (4) means use the object inside Onyx's own running process, not start a new one in here.
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -14,6 +28,11 @@ public static class OnyxCom {
   public static void CueUpdate(string xml) { string reason = "DataUpdate", source = "DELAYDATAUPDATE"; ((IUICueListEvent)Attach("89FACBBE-1644-4298-8EB2-8CEF2BEA0019", typeof(IUICueListEvent).GUID)).CueListRefresh(ref reason, ref source, ref xml); }
 }
 '@
+
+# In these commands /// means a button on a page and // means the cuelist itself. DELETE with // would delete the cuelist.
 function Remove-Button($page, $x) { [OnyxCom]::Command("<CUELIST><DELETE cuelistSet='///' cuelistId='$page.$x'/></CUELIST>"); Start-Sleep -Milliseconds 300 }
 function Add-Button($page, $x, $visible) { [OnyxCom]::Command("<CUELIST><COPY cuelistSet='//' cuelistId='$visible' target_cuelistSet='///' target_cuelistId='$page.$x'/></CUELIST>"); Start-Sleep -Milliseconds 300 }
+
+# Replaces a cue's whole macro, so $lines has to include the lines that aren't changing.
+# Onyx gives no error for a command it doesn't understand, so read the show back after.
 function Set-Macro($id, $row, $lines) { [OnyxCom]::CueUpdate("<CueListDelayUpdate>`r`n<Update Command = `"MacroDataChange`" CueListId = `"$id`" Cuerow = `"$row`" Cuevalue = `"$($lines -join "`n")`"/>`r`n</CueListDelayUpdate>") }

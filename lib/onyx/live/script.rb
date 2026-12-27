@@ -20,7 +20,10 @@ module Onyx::Live::Script
     end
 
     def page_releases(page:, cue:, last:)
-        build("show-data", "edit", "page-releases", lines: [<<~PS])
+        build("page-releases-header", "show-data", "edit", "page-releases", lines: [<<~PS])
+            # #{page} is the playback page.
+            # #{cue} is cue #{cue / 10000.0}, SEGMENT CONFIG, the cue in each slot that holds its releases. Onyx stores cue numbers x10000.
+            # #{last} is the slot to skip. It's POWER DOWN, which sits in the corner and isn't part of the running order.
             try { Update-Releases #{page} #{cue} #{last} $PSScriptRoot ($args -contains 'undo') }
             catch { Write-Host "$($_.Exception.Message). Nothing was changed" -ForegroundColor Red; exit 1 }
         PS
